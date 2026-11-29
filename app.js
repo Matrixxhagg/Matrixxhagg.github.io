@@ -107,7 +107,6 @@ document.getElementById("loginGoogle").addEventListener("click", () => {
 });
 
 document.getElementById("loginApple").addEventListener("click", () => {
-  // Просто показываем сообщение, что провайдер не настроен
   setStatus(
     "Вход через Apple сейчас недоступен (требуется аккаунт разработчика)",
     "err",
