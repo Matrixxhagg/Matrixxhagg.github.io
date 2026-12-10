@@ -16,6 +16,11 @@ import {
   doc,
   setDoc,
   serverTimestamp,
+  collection,
+  addDoc,
+  query,
+  orderBy,
+  onSnapshot,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
 // 🔑 Твой конфиг Firebase
@@ -176,6 +181,9 @@ onAuthStateChanged(auth, (user) => {
     userName.textContent = user.displayName || "Пользователь";
     userEmail.textContent = user.email || "(email скрыт)";
     userUid.textContent = `UID: ${user.uid}`;
+
+    // Запускаем загрузку студентов сразу после входа
+    loadStudents();
   } else {
     authScreen.classList.remove("hidden");
     userBox.classList.add("hidden");
@@ -195,7 +203,6 @@ document.addEventListener("DOMContentLoaded", () => {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
 
-  // Только нули и единицы
   const alphabet = "01";
   const fontSize = 16;
   const columns = canvas.width / fontSize;
@@ -206,7 +213,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function draw() {
-    // Эффект затухания (шлейф)
     ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -224,10 +230,84 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  setInterval(draw, 50); // Скорость падения
+  setInterval(draw, 50);
 
   window.addEventListener("resize", () => {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
   });
 });
+
+// ==========================================
+// 🎓 ЛОГИКА ДЛЯ СТУДЕНТОВ
+// ==========================================
+
+const studentForm = document.getElementById("studentForm");
+const studentsList = document.getElementById("studentsList");
+const studentsCol = collection(db, "students");
+
+// --- 1. Добавление студента ---
+if (studentForm) {
+  studentForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    const name = document.getElementById("studentName").value.trim();
+    const age = document.getElementById("studentAge").value.trim();
+
+    if (!name || !age) return;
+
+    try {
+      await addDoc(studentsCol, {
+        name: name,
+        age: Number(age),
+        createdAt: serverTimestamp(),
+      });
+
+      studentForm.reset();
+      setStatus(`Студент ${name} добавлен ✅`, "ok");
+    } catch (err) {
+      console.error(err);
+      setStatus(`Ошибка добавления: ${err.message}`, "err");
+    }
+  });
+}
+
+// --- 2. Чтение студентов в реальном времени ---
+function loadStudents() {
+  if (!studentsList) return;
+
+  const q = query(studentsCol, orderBy("createdAt", "desc"));
+
+  onSnapshot(
+    q,
+    (snapshot) => {
+      studentsList.innerHTML = "";
+
+      if (snapshot.empty) {
+        studentsList.innerHTML = `<p class="muted small" style="text-align:center; margin-top:10px;">В списке пока никого нет</p>`;
+        return;
+      }
+
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        const item = document.createElement("div");
+        item.className = "student-item";
+        item.innerHTML = `
+          <span class="student-name">${data.name}</span>
+          <span class="student-age">${data.age} лет</span>
+        `;
+        studentsList.appendChild(item);
+      });
+    },
+    (error) => {
+      console.error("Ошибка чтения из Firestore:", error);
+
+      // Если Firebase еще не обновил токен, показываем "Загрузка..." вместо красной ошибки
+      if (error.code === "permission-denied") {
+        studentsList.innerHTML = `<p class="muted small" style="text-align:center; margin-top:10px;">Загрузка данных…</p>`;
+      } else {
+        studentsList.innerHTML = `<p class="status err" style="text-align:center;">Ошибка: ${error.message}</p>`;
+      }
+    },
+  );
+}

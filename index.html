@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Matrix</title>
+    <title>Matrix Auth</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -13,6 +13,7 @@
       <h1>Вход в систему</h1>
       <p class="subtitle">Secure Terminal Access</p>
 
+      <!-- ===== ЭКРАН 1: АВТОРИЗАЦИЯ ===== -->
       <section id="authScreen">
         <button id="loginGithub" class="btn btn-github">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -74,20 +75,53 @@
           <span id="switchText">Нет аккаунта?</span>
           <a href="#" id="switchMode">Зарегистрироваться</a>
         </p>
+
+        <p class="privacy">Ваша конфиденциальность гарантируется</p>
       </section>
 
+      <!-- ===== ЭКРАН 2: ПРОФИЛЬ И СТУДЕНТЫ ===== -->
       <section id="userBox" class="hidden">
         <img id="avatar" class="avatar" alt="avatar" />
         <h2 id="userName"></h2>
         <p id="userEmail" class="muted"></p>
         <p id="userUid" class="muted small"></p>
         <button id="logoutBtn" class="btn btn-outline">Выйти</button>
+
+        <div class="students-section">
+          <h3 class="section-title">Список студентов</h3>
+
+          <form id="studentForm" class="email-form">
+            <input
+              type="text"
+              id="studentName"
+              placeholder="Имя студента"
+              required
+            />
+            <input
+              type="number"
+              id="studentAge"
+              placeholder="Возраст"
+              required
+              min="1"
+              max="100"
+            />
+            <button
+              type="submit"
+              class="btn btn-primary"
+              style="margin-top: 4px"
+            >
+              Добавить студента
+            </button>
+          </form>
+
+          <div id="studentsList" class="students-list">
+            <p class="muted small">Загрузка...</p>
+          </div>
+        </div>
       </section>
 
       <p id="status" class="status"></p>
     </main>
-
-    <!-- Подключаем скрипт матрицы и основной скрипт -->
 
     <script type="module" src="app.js"></script>
   </body>
