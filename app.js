@@ -44,6 +44,14 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const messaging = getMessaging(app);
 
+// ===== РЕГИСТРАЦИЯ SERVICE WORKER ПРИ СТАРТЕ =====
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker
+    .register("/firebase-messaging-sw.js", { updateViaCache: "none" })
+    .then((reg) => console.log("SW зарегистрирован при старте:", reg))
+    .catch((err) => console.error("Ошибка регистрации SW:", err));
+}
+
 // ===== DOM =====
 const authScreen = document.getElementById("authScreen");
 const userBox = document.getElementById("userBox");
@@ -300,33 +308,32 @@ function loadStudents() {
 }
 
 // ==========================================
-// 🔔 ПУШ-УВЕДОМЛЕНИЯ (FCM) С РЕГИСТРАЦИЕЙ SW
+// 🔔 ПУШ-УВЕДОМЛЕНИЯ (FCM)
 // ==========================================
 const VAPID_KEY =
   "BIHrfMMAqZ897gGSX2PCr8KbnEuU0F0mJSqMOKKej6ekyeMP0f4wuJF8yQ78qbUD01jkyTuXhbIG-EnFSTI5vXI";
 
 async function enableNotifications() {
   try {
-    // 1. Регистрируем Service Worker
+    // Ждём, пока Service Worker будет готов
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.register(
         "/firebase-messaging-sw.js",
+        { updateViaCache: "none" },
       );
       await navigator.serviceWorker.ready;
-      console.log("Service Worker зарегистрирован:", reg);
+      console.log("SW готов:", reg);
     } else {
       setStatus("Service Worker не поддерживается браузером", "err");
       return;
     }
 
-    // 2. Запрашиваем разрешение
     const permission = await Notification.requestPermission();
     if (permission !== "granted") {
       setStatus("Вы отклонили уведомления", "err");
       return;
     }
 
-    // 3. Получаем токен
     setStatus("Запрашиваем токен...");
     const currentToken = await getToken(messaging, { vapidKey: VAPID_KEY });
 
@@ -337,7 +344,6 @@ async function enableNotifications() {
       setStatus("Не удалось получить токен. Проверьте разрешения.", "err");
     }
 
-    // 4. Слушаем сообщения
     onMessage(messaging, (payload) => {
       console.log("Пришло сообщение:", payload);
       alert(
