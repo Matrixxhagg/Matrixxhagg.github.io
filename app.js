@@ -1,3 +1,8 @@
+import {
+  getMessaging,
+  getToken,
+  onMessage,
+} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import {
   getAuth,
@@ -37,6 +42,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const messaging = getMessaging(app);
 
 // ===== DOM =====
 const authScreen = document.getElementById("authScreen");
@@ -182,7 +188,6 @@ onAuthStateChanged(auth, (user) => {
     userEmail.textContent = user.email || "(email скрыт)";
     userUid.textContent = `UID: ${user.uid}`;
 
-    // Запускаем загрузку студентов сразу после входа
     loadStudents();
   } else {
     authScreen.classList.remove("hidden");
@@ -199,7 +204,6 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!canvas) return;
 
   const ctx = canvas.getContext("2d");
-
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
 
@@ -207,22 +211,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const fontSize = 16;
   const columns = canvas.width / fontSize;
   const drops = [];
-
-  for (let x = 0; x < columns; x++) {
-    drops[x] = 1;
-  }
+  for (let x = 0; x < columns; x++) drops[x] = 1;
 
   function draw() {
     ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-
     ctx.fillStyle = "#4AF626";
     ctx.font = fontSize + "px monospace";
 
     for (let i = 0; i < drops.length; i++) {
       const text = alphabet.charAt(Math.floor(Math.random() * alphabet.length));
       ctx.fillText(text, i * fontSize, drops[i] * fontSize);
-
       if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
         drops[i] = 0;
       }
@@ -231,7 +230,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   setInterval(draw, 50);
-
   window.addEventListener("resize", () => {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
@@ -241,28 +239,23 @@ document.addEventListener("DOMContentLoaded", () => {
 // ==========================================
 // 🎓 ЛОГИКА ДЛЯ СТУДЕНТОВ
 // ==========================================
-
 const studentForm = document.getElementById("studentForm");
 const studentsList = document.getElementById("studentsList");
 const studentsCol = collection(db, "students");
 
-// --- 1. Добавление студента ---
 if (studentForm) {
   studentForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-
     const name = document.getElementById("studentName").value.trim();
     const age = document.getElementById("studentAge").value.trim();
-
     if (!name || !age) return;
 
     try {
       await addDoc(studentsCol, {
-        name: name,
+        name,
         age: Number(age),
         createdAt: serverTimestamp(),
       });
-
       studentForm.reset();
       setStatus(`Студент ${name} добавлен ✅`, "ok");
     } catch (err) {
@@ -272,22 +265,18 @@ if (studentForm) {
   });
 }
 
-// --- 2. Чтение студентов в реальном времени ---
 function loadStudents() {
   if (!studentsList) return;
-
   const q = query(studentsCol, orderBy("createdAt", "desc"));
 
   onSnapshot(
     q,
     (snapshot) => {
       studentsList.innerHTML = "";
-
       if (snapshot.empty) {
         studentsList.innerHTML = `<p class="muted small" style="text-align:center; margin-top:10px;">В списке пока никого нет</p>`;
         return;
       }
-
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
         const item = document.createElement("div");
@@ -301,8 +290,6 @@ function loadStudents() {
     },
     (error) => {
       console.error("Ошибка чтения из Firestore:", error);
-
-      // Если Firebase еще не обновил токен, показываем "Загрузка..." вместо красной ошибки
       if (error.code === "permission-denied") {
         studentsList.innerHTML = `<p class="muted small" style="text-align:center; margin-top:10px;">Загрузка данных…</p>`;
       } else {
@@ -311,3 +298,58 @@ function loadStudents() {
     },
   );
 }
+
+// ==========================================
+// 🔔 ПУШ-УВЕДОМЛЕНИЯ (FCM) С РЕГИСТРАЦИЕЙ SW
+// ==========================================
+const VAPID_KEY =
+  "BIHrfMMAqZ897gGSX2PCr8KbnEuU0F0mJSqMOKKej6ekyeMP0f4wuJF8yQ78qbUD01jkyTuXhbIG-EnFSTI5vXI";
+
+async function enableNotifications() {
+  try {
+    // 1. Регистрируем Service Worker
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.register(
+        "/firebase-messaging-sw.js",
+      );
+      await navigator.serviceWorker.ready;
+      console.log("Service Worker зарегистрирован:", reg);
+    } else {
+      setStatus("Service Worker не поддерживается браузером", "err");
+      return;
+    }
+
+    // 2. Запрашиваем разрешение
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      setStatus("Вы отклонили уведомления", "err");
+      return;
+    }
+
+    // 3. Получаем токен
+    setStatus("Запрашиваем токен...");
+    const currentToken = await getToken(messaging, { vapidKey: VAPID_KEY });
+
+    if (currentToken) {
+      console.log("FCM Token:", currentToken);
+      setStatus("Уведомления подключены! Токен в консоли ✅", "ok");
+    } else {
+      setStatus("Не удалось получить токен. Проверьте разрешения.", "err");
+    }
+
+    // 4. Слушаем сообщения
+    onMessage(messaging, (payload) => {
+      console.log("Пришло сообщение:", payload);
+      alert(
+        `Уведомление: ${payload.notification.title}\n${payload.notification.body}`,
+      );
+    });
+  } catch (err) {
+    console.error("Ошибка при настройке уведомлений:", err);
+    setStatus(`Ошибка FCM: ${err.message}`, "err");
+  }
+}
+
+document
+  .getElementById("notifyBtn")
+  ?.addEventListener("click", enableNotifications);
